@@ -48,3 +48,14 @@ logs/
 # Temporary files
 *.tmp
 *.temp
+
+# Additional credential/token safety
+*.pem
+*.key
+*token*.json
+*tokens*.json
+oauth*.json
+credentials*.json
+secret*.json
+platforms/**/cookies*.json
+platforms/**/session*.json
