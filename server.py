@@ -21,6 +21,7 @@ from platforms.youtube.youtube_mcp import setup_youtube_mcp
 from platforms.bilibili.bilibili_mcp import setup_bilibili_mcp
 from platforms.spotify.spotify_mcp import setup_spotify_mcp
 from platforms.reddit.reddit_mcp import setup_reddit_mcp
+from platforms.netease.netease_mcp import setup_netease_mcp
 
 
 TOOL_PROFILES: dict[str, set[str] | None] = {
@@ -126,6 +127,7 @@ def create_mcp_server(profile: str = "full", extra_allowed_tools: Iterable[str] 
     setup_bilibili_mcp(mcp)
     setup_spotify_mcp(mcp)
     setup_reddit_mcp(mcp)
+    setup_netease_mcp(mcp)
 
     return mcp
 
