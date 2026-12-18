@@ -1,36 +1,13 @@
 ---
 name: personalhub-bilibili
-description: Configure and use Bilibili in PersonalizationMCP. Trigger when users need cookie-based credential setup, validation, video search, or BVID detail lookup.
+description: Configure and use the Go bili-cli provider for Bilibili in PersonalizationMCP.
 ---
 
-Handle Bilibili credential setup and usage.
-
-## Required input
-
-- `BILIBILI_SESSDATA`
-- `BILIBILI_BILI_JCT`
-
-## Optional input
-
-- `BILIBILI_BUVID3`
-
-## Setup flow
-
-1. Ask for missing required cookie fields only.
-2. Write/update config.
-3. Validate:
-
-```bash
-personalhub bilibili credentials
-```
-
-## Usage commands
+Check the session with `personalhub bilibili credentials`. If login is required, have the user run `bili me login` in a private terminal and confirm the QR code. Keep `auth.json` local and out of conversations and tracked files.
 
 ```bash
 personalhub bilibili search -k "<keyword>"
 personalhub bilibili video --bvid <BVID>
 ```
 
-## Output
-
-Return `Ready` or `Needs setup`, then one next action.
+Report whether login is ready and, if needed, the next setup step.

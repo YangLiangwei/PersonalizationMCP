@@ -174,33 +174,7 @@ YOUTUBE_ACCESS_TOKEN=your_oauth2_access_token  # 可选，作为备用
 
 ### 📺 Bilibili 设置
 
-#### 获取 Bilibili Cookies
-要访问 Bilibili 数据，你需要从浏览器中提取 cookies：
-
-1. **登录 Bilibili**：访问 [bilibili.com](https://www.bilibili.com) 并登录
-2. **打开开发者工具**：按 `F12` 或右键选择"检查"
-3. **查找 Cookies**：
-   - 点击 `Application` 标签（Chrome）或 `Storage` 标签（Firefox）
-   - 导航到 `Cookies` > `https://www.bilibili.com`
-   - 找到这三个 cookie 值：
-
-| Cookie 名称 | 描述 | 是否必需 |
-|-------------|-------------|----------|
-| `SESSDATA` | 会话数据，最重要的认证信息 | ✅ 必需 |
-| `bili_jct` | CSRF 令牌用于保护 | ✅ 必需 |
-| `buvid3` | 浏览器唯一标识符 | 🔶 推荐 |
-
-#### 配置：
-```bash
-BILIBILI_SESSDATA=your_bilibili_sessdata_cookie
-BILIBILI_BILI_JCT=your_bilibili_bili_jct_cookie
-BILIBILI_BUVID3=your_bilibili_buvid3_cookie
-```
-
-⚠️ **重要提示：**
-- Bilibili cookies 会定期过期，需要更新
-- 请保护好这些 cookies，因为它们提供对你个人 Bilibili 数据的访问权限
-- 不要公开分享这些 cookies
+安装 [azazo1/bili-cli](https://github.com/azazo1/bili-cli/releases)，在本机运行 `bili me login` 扫码。[B 站接入指南](platforms/bilibili/README_zh.md)说明了程序路径、只读配置和会话存储。
 
 ### 🎵 Spotify API 设置
 
@@ -251,9 +225,6 @@ REDDIT_REDIRECT_URI=http://localhost:8888/callback
         "STEAM_API_KEY": "your_steam_api_key",
         "STEAM_USER_ID": "your_steam_user_id",
         "YOUTUBE_API_KEY": "your_youtube_api_key",
-        "BILIBILI_SESSDATA": "your_bilibili_sessdata",
-        "BILIBILI_BILI_JCT": "your_bilibili_bili_jct",
-        "BILIBILI_BUVID3": "your_bilibili_buvid3",
         "REDDIT_CLIENT_ID": "your_reddit_client_id",
         "REDDIT_CLIENT_SECRET": "your_reddit_client_secret"
       }
@@ -273,9 +244,6 @@ REDDIT_REDIRECT_URI=http://localhost:8888/callback
         "STEAM_API_KEY": "your_steam_api_key",
         "STEAM_USER_ID": "your_steam_user_id",
         "YOUTUBE_API_KEY": "your_youtube_api_key",
-        "BILIBILI_SESSDATA": "your_bilibili_sessdata",
-        "BILIBILI_BILI_JCT": "your_bilibili_bili_jct",
-        "BILIBILI_BUVID3": "your_bilibili_buvid3",
         "REDDIT_CLIENT_ID": "your_reddit_client_id",
         "REDDIT_CLIENT_SECRET": "your_reddit_client_secret"
       }
@@ -295,9 +263,6 @@ REDDIT_REDIRECT_URI=http://localhost:8888/callback
         "STEAM_API_KEY": "your_steam_api_key",
         "STEAM_USER_ID": "your_steam_user_id",
         "YOUTUBE_API_KEY": "your_youtube_api_key",
-        "BILIBILI_SESSDATA": "your_bilibili_sessdata",
-        "BILIBILI_BILI_JCT": "your_bilibili_bili_jct",
-        "BILIBILI_BUVID3": "your_bilibili_buvid3",
         "REDDIT_CLIENT_ID": "your_reddit_client_id",
         "REDDIT_CLIENT_SECRET": "your_reddit_client_secret"
       }
@@ -543,7 +508,7 @@ personalhub onboarding --platform steam --set STEAM_API_KEY=xxx --set STEAM_USER
 
 ### 安全最佳实践
 1. **不要提交敏感文件**：确保 `config`、`.env`、`myinfo.json` 和 `youtube_tokens.json` 在 `.gitignore` 中
-2. **定期更新 cookies**：Bilibili cookies 会过期，需要定期更新
+2. **在本机续登 B 站**：登录失效时运行 `bili me login`
 3. **使用环境变量**：在生产环境中使用系统环境变量
 4. **文件权限**：确保配置文件只有你可以读取
 5. **YouTube 令牌安全**：系统会在本地文件中安全地自动管理 OAuth2 令牌
@@ -553,8 +518,8 @@ personalhub onboarding --platform steam --set STEAM_API_KEY=xxx --set STEAM_USER
 
 ### 常见问题
 
-**问：Bilibili cookies 不工作？**
-答：Cookies 会定期过期。请从浏览器重新提取并更新你的配置。
+**问：B 站登录失效怎么办？**
+答：使用 PersonalizationMCP 对应的配置目录运行 `bili me login`。
 
 **问：Steam API 速率限制？**
 答：Steam API 有速率限制。避免频繁调用并实施合理的延迟。
@@ -573,7 +538,7 @@ personalhub onboarding --platform steam --set STEAM_API_KEY=xxx --set STEAM_USER
 
 ### 获取帮助
 1. 检查配置文件格式
-2. 验证 API 密钥和 cookies 是否有效
+2. 验证 API 密钥和本机的 B 站登录状态
 3. 查看 MCP 服务器日志
 4. 使用测试工具验证每个平台配置
 

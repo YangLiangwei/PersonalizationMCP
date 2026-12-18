@@ -89,51 +89,7 @@ A unified personal data hub built on MCP (Model Context Protocol) that allows AI
 
 ### 1. Install Dependencies
 
-Due to the complexity of bilibili-api dependencies (especially lxml compilation issues), installation requires specific steps. Choose one of the methods below:
-
-#### **Option A: Using conda (Recommended)**
-```bash
-# 1. Create conda environment
-conda create -n personalhub python=3.12
-conda activate personalhub
-
-# 2. Install lxml via conda (avoids compilation issues)
-conda install lxml
-
-# 3. Install remaining packages
-pip install bilibili-api --no-deps
-pip install -r requirements.txt
-```
-
-#### **Option B: Using uv**
-```bash
-# 1. Install uv if not already installed
-# Visit: https://docs.astral.sh/uv/getting-started/installation/
-
-# 2. Create environment and install core dependencies
-uv venv
-uv sync
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# 3. Install bilibili-api and its dependencies separately (due to version conflicts)
-uv pip install lxml  # Install lxml first (uses precompiled wheel)
-uv pip install bilibili-api --no-deps  # Install bilibili-api without dependencies
-uv pip install aiohttp beautifulsoup4 colorama PyYAML brotli urllib3  # Install required dependencies
-```
-
-#### **Option C: Using pip (Manual Multi-Step Installation)**
-```bash
-# 1. Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# 2. Install packages in specific order to avoid compilation issues
-pip install lxml  # Install lxml first (uses precompiled wheel)
-pip install bilibili-api --no-deps  # Install bilibili-api without dependencies
-pip install -r requirements.txt  # Install all other dependencies
-```
-
-> **⚠️ Important**: The bilibili-api package has complex dependency requirements that can cause compilation failures on some systems. The multi-step installation approach ensures compatibility by installing lxml first, then bilibili-api without its conflicting dependencies, and finally all other required packages.
+Run `uv sync` or install the Python dependencies with `pip install -r requirements.txt`. Bilibili also requires the Go CLI described below.
 
 ### 2. Configuration Setup
 
@@ -173,16 +129,7 @@ YOUTUBE_API_KEY=your_youtube_api_key_here
 
 ### 📺 Bilibili Setup
 
-> 📖 **Detailed setup guide**: [platforms/bilibili/README.md](platforms/bilibili/README.md) | [中文指南](platforms/bilibili/README_zh.md)
-
-**Quick summary**: Extract cookies from your browser after logging into Bilibili
-
-**Configuration:**
-```bash
-BILIBILI_SESSDATA=your_bilibili_sessdata_cookie
-BILIBILI_BILI_JCT=your_bilibili_bili_jct_cookie
-BILIBILI_BUVID3=your_bilibili_buvid3_cookie
-```
+Install [azazo1/bili-cli](https://github.com/azazo1/bili-cli/releases) and run `bili me login` locally. See the [Bilibili setup guide](platforms/bilibili/README.md) for the binary path, read-only configuration, and local session storage.
 
 ### 🎵 Spotify API Setup
 
@@ -233,9 +180,6 @@ Add the MCP server to your Cursor settings:
         "STEAM_API_KEY": "your_steam_api_key",
         "STEAM_USER_ID": "your_steam_user_id",
         "YOUTUBE_API_KEY": "your_youtube_api_key",
-        "BILIBILI_SESSDATA": "your_bilibili_sessdata",
-        "BILIBILI_BILI_JCT": "your_bilibili_bili_jct",
-        "BILIBILI_BUVID3": "your_bilibili_buvid3",
         "REDDIT_CLIENT_ID": "your_reddit_client_id",
         "REDDIT_CLIENT_SECRET": "your_reddit_client_secret"
       }
@@ -255,9 +199,6 @@ Add the MCP server to your Cursor settings:
         "STEAM_API_KEY": "your_steam_api_key",
         "STEAM_USER_ID": "your_steam_user_id",
         "YOUTUBE_API_KEY": "your_youtube_api_key",
-        "BILIBILI_SESSDATA": "your_bilibili_sessdata",
-        "BILIBILI_BILI_JCT": "your_bilibili_bili_jct",
-        "BILIBILI_BUVID3": "your_bilibili_buvid3",
         "REDDIT_CLIENT_ID": "your_reddit_client_id",
         "REDDIT_CLIENT_SECRET": "your_reddit_client_secret"
       }
@@ -277,9 +218,6 @@ Add the MCP server to your Cursor settings:
         "STEAM_API_KEY": "your_steam_api_key",
         "STEAM_USER_ID": "your_steam_user_id",
         "YOUTUBE_API_KEY": "your_youtube_api_key",
-        "BILIBILI_SESSDATA": "your_bilibili_sessdata",
-        "BILIBILI_BILI_JCT": "your_bilibili_bili_jct",
-        "BILIBILI_BUVID3": "your_bilibili_buvid3",
         "REDDIT_CLIENT_ID": "your_reddit_client_id",
         "REDDIT_CLIENT_SECRET": "your_reddit_client_secret"
       }
@@ -548,7 +486,7 @@ get_personalization_status()
 
 ### Security Best Practices
 1. **Don't commit sensitive files**: Ensure `config`, `.env`, `myinfo.json`, and `youtube_tokens.json` are in `.gitignore`
-2. **Update cookies regularly**: Bilibili cookies expire and need periodic updates
+2. **Renew Bilibili sessions locally**: Run `bili me login` if the session expires
 3. **Use environment variables**: In production, use system environment variables
 4. **File permissions**: Ensure config files are only readable by you
 5. **YouTube token security**: The system automatically manages OAuth2 tokens securely in local files
@@ -558,8 +496,8 @@ get_personalization_status()
 
 ### Common Issues
 
-**Q: Bilibili cookies not working?**
-A: Cookies expire regularly. Re-extract them from your browser and update your config.
+**Q: How do I renew an expired Bilibili session?**
+A: Run `bili me login` with the configuration directory used by PersonalizationMCP.
 
 **Q: Steam API rate limits?**
 A: Steam API has rate limits. Avoid frequent calls and implement reasonable delays.
@@ -578,7 +516,7 @@ A: Use the test tools or call `get_personalization_status()` to check all platfo
 
 ### Getting Help
 1. Check configuration file format
-2. Verify API keys and cookies are valid
+2. Verify API keys and the local Bilibili session
 3. Review MCP server logs
 4. Use test tools to validate each platform configuration
 

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import os
 
+from services.bilibili_service import BilibiliService
+
 
 def build_personalization_status() -> str:
     steam_configured = bool(os.getenv("STEAM_API_KEY") and os.getenv("STEAM_USER_ID"))
     youtube_configured = bool(os.getenv("YOUTUBE_API_KEY"))
-    bilibili_configured = bool(os.getenv("BILIBILI_SESSDATA") and os.getenv("BILIBILI_BILI_JCT"))
+    bilibili_configured = BilibiliService.is_configured()
     spotify_configured = bool(os.getenv("SPOTIFY_CLIENT_ID") and os.getenv("SPOTIFY_CLIENT_SECRET"))
     reddit_configured = bool(os.getenv("REDDIT_CLIENT_ID") and os.getenv("REDDIT_CLIENT_SECRET"))
 
@@ -28,7 +30,7 @@ Total Platforms: {sum([steam_configured, youtube_configured, bilibili_configured
 Configuration Status:
 - Steam API: {'Ready' if steam_configured else 'Needs setup'}
 - YouTube API: {'Ready' if youtube_configured else 'Needs setup'}
-- Bilibili API: {'Ready' if bilibili_configured else 'Needs setup'}
+- Bilibili CLI: {'Configured' if bilibili_configured else 'Needs setup'}
 - Spotify API: {'Ready' if spotify_configured else 'Needs setup'}
 - Reddit API: {'Ready' if reddit_configured else 'Needs setup'}
 """

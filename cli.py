@@ -29,7 +29,7 @@ bilibili_app = typer.Typer(help="Bilibili commands")
 PLATFORM_REQUIREMENTS: dict[str, dict[str, list[str]]] = {
     "steam": {"required": ["STEAM_API_KEY", "STEAM_USER_ID"], "optional": []},
     "youtube": {"required": ["YOUTUBE_API_KEY"], "optional": []},
-    "bilibili": {"required": ["BILIBILI_SESSDATA", "BILIBILI_BILI_JCT"], "optional": ["BILIBILI_BUVID3"]},
+    "bilibili": {"required": [], "optional": []},
     "spotify": {
         "required": ["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"],
         "optional": ["SPOTIFY_REDIRECT_URI"],

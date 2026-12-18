@@ -5,7 +5,9 @@ Centralized configuration for all platform integrations.
 
 import os
 from dataclasses import dataclass
-from typing import Optional, Dict, Any
+from typing import Callable, Dict, Any
+
+from services.bilibili_service import BilibiliService
 
 @dataclass
 class PlatformConfig:
@@ -14,9 +16,12 @@ class PlatformConfig:
     enabled: bool
     required_env_vars: list
     optional_env_vars: list = None
+    readiness: Callable[[], bool] | None = None
     
     def is_configured(self) -> bool:
         """Check if all required environment variables are set."""
+        if self.readiness is not None:
+            return self.readiness()
         return all(os.getenv(var) for var in self.required_env_vars)
     
     def get_config(self) -> Dict[str, Any]:
@@ -53,8 +58,8 @@ PLATFORMS = {
     "bilibili": PlatformConfig(
         name="Bilibili",
         enabled=True,
-        required_env_vars=["BILIBILI_SESSDATA", "BILIBILI_BILI_JCT"],
-        optional_env_vars=["BILIBILI_BUVID3"]
+        required_env_vars=[],
+        readiness=BilibiliService.is_configured
     ),
     "spotify": PlatformConfig(
         name="Spotify",

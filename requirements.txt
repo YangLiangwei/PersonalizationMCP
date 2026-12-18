@@ -1,37 +1,4 @@
-# PersonalizationMCP - Unified Personal Data Hub
-# 
-# Installation Guide:
-# Due to bilibili-api dependency complexity, installation requires multiple steps:
-#
-# Method 1: Using uv (Recommended)
-# ================================
-# 1. Install uv: https://docs.astral.sh/uv/getting-started/installation/
-# 2. Create and sync environment:
-#    uv venv
-#    uv sync
-#    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-#
-# Method 2: Using pip (Manual Installation)
-# ========================================
-# 1. Create virtual environment:
-#    python -m venv venv
-#    source venv/bin/activate  # On Windows: venv\Scripts\activate
-#
-# 2. Install in specific order to avoid compilation issues:
-#    pip install lxml  # Install lxml first (uses precompiled wheel)
-#    pip install bilibili-api --no-deps  # Install bilibili-api without dependencies
-#    pip install -r requirements.txt  # Install all other dependencies
-#
-# Method 3: Using conda (Alternative)
-# ==================================
-# 1. Create conda environment:
-#    conda create -n personalhub python=3.12
-#    conda activate personalhub
-#    conda install lxml  # Install lxml via conda
-#
-# 2. Install remaining packages:
-#    pip install bilibili-api --no-deps
-#    pip install -r requirements.txt
+# PersonalizationMCP Python dependencies. Bilibili uses the separate Go CLI.
 
 # ============================================================================
 # CORE DEPENDENCIES
@@ -50,10 +17,8 @@ nest-asyncio==1.6.0
 python-dotenv==1.1.1
 
 # ============================================================================
-# BILIBILI API DEPENDENCIES
+# ADDITIONAL DEPENDENCIES
 # ============================================================================
-# Note: bilibili-api should be installed separately with --no-deps
-# These are its required dependencies:
 
 # HTTP and async libraries
 aiohttp==3.12.15
