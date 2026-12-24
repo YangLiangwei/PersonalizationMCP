@@ -7,6 +7,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from services.private_files import write_private_text
+
 
 CONFIG_CANDIDATES = ("config", ".env")
 
@@ -52,7 +54,7 @@ def set_config_values(updates: dict[str, str], config_path: str | None = None) -
     existing.update({k: v for k, v in updates.items() if v is not None})
 
     lines = [f"{k}={v}" for k, v in sorted(existing.items())]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_private_text(path, "\n".join(lines) + "\n")
 
     for key, value in updates.items():
         if value is not None:

@@ -65,40 +65,7 @@ YOUTUBE_ACCESS_TOKEN=ya29.a0ABC123...
 
 ## 📺 Bilibili API 配置
 
-### 获取 Bilibili Cookie 信息
-
-#### 方法1：通过浏览器开发者工具
-1. **登录Bilibili**：在浏览器中访问 [bilibili.com](https://www.bilibili.com) 并登录
-2. **打开开发者工具**：按 `F12` 或右键选择"检查"
-3. **查找Cookie**：
-   - 点击 `Application` 标签页（Chrome）或 `Storage` 标签页（Firefox）
-   - 在左侧找到 `Cookies` > `https://www.bilibili.com`
-   - 找到以下三个Cookie值：
-
-| Cookie名称 | 说明 | 必需性 |
-|-----------|------|--------|
-| `SESSDATA` | 会话数据，最重要的认证信息 | ✅ 必需 |
-| `bili_jct` | CSRF令牌，用于防护 | ✅ 必需 |
-| `buvid3` | 浏览器唯一标识 | 🔶 推荐 |
-
-#### 方法2：通过网络请求查看
-1. 登录Bilibili后，按 `F12` 打开开发者工具
-2. 切换到 `Network` 标签页
-3. 刷新页面或进行任何操作
-4. 查看任意请求的 `Request Headers` 中的 `Cookie` 字段
-5. 从中提取需要的Cookie值
-
-### 配置示例：
-```bash
-BILIBILI_SESSDATA=abc123def456ghi789jkl
-BILIBILI_BILI_JCT=xyz789uvw456rst123
-BILIBILI_BUVID3=ABCD-EFGH-IJKL-MNOP-123456789
-```
-
-### ⚠️ 重要注意事项
-- **Cookie有效期**：Bilibili的Cookie会过期，通常需要定期更新
-- **安全性**：不要在公共场所或不安全的环境中暴露这些Cookie
-- **隐私**：这些Cookie可以访问你的个人Bilibili数据，请妥善保管
+运行 Go 版 `bili me login` 在本机扫码。详细步骤见 [B 站接入指南](platforms/bilibili/README_zh.md)。
 
 ## 🎵 Spotify API 配置
 
@@ -141,9 +108,6 @@ YOUTUBE_API_KEY=你的YouTube_API_Key
 YOUTUBE_ACCESS_TOKEN=你的OAuth2访问令牌（可选）
 
 # Bilibili配置
-BILIBILI_SESSDATA=你的SESSDATA值
-BILIBILI_BILI_JCT=你的bili_jct值
-BILIBILI_BUVID3=你的buvid3值
 
 # Spotify配置
 SPOTIFY_CLIENT_ID=你的Spotify_Client_ID
@@ -162,9 +126,6 @@ REDDIT_REDIRECT_URI=http://localhost:8888/callback
 STEAM_API_KEY=你的Steam_API_Key
 STEAM_USER_ID=你的Steam用户ID
 YOUTUBE_API_KEY=你的YouTube_API_Key
-BILIBILI_SESSDATA=你的SESSDATA值
-BILIBILI_BILI_JCT=你的bili_jct值
-BILIBILI_BUVID3=你的buvid3值
 SPOTIFY_CLIENT_ID=你的Spotify_Client_ID
 SPOTIFY_CLIENT_SECRET=你的Spotify_Client_Secret
 SPOTIFY_REDIRECT_URI=http://localhost:8888/callback
@@ -179,9 +140,6 @@ REDDIT_REDIRECT_URI=http://localhost:8888/callback
 export STEAM_API_KEY="你的Steam_API_Key"
 export STEAM_USER_ID="你的Steam用户ID"
 export YOUTUBE_API_KEY="你的YouTube_API_Key"
-export BILIBILI_SESSDATA="你的SESSDATA值"
-export BILIBILI_BILI_JCT="你的bili_jct值"
-export BILIBILI_BUVID3="你的buvid3值"
 export SPOTIFY_CLIENT_ID="你的Spotify_Client_ID"
 export SPOTIFY_CLIENT_SECRET="你的Spotify_Client_Secret"
 export SPOTIFY_REDIRECT_URI="http://localhost:8888/callback"
@@ -223,8 +181,9 @@ get_personalization_status()
 
 ## 🆘 常见问题
 
-### Q: Bilibili Cookie多久过期？
-A: 通常几个月到一年，具体取决于Bilibili的策略。如果API调用失败，首先检查Cookie是否过期。
+### Q: Bilibili 登录失效怎么办？
+
+在同一个本地配置目录重新运行 `bili me login`。
 
 ### Q: Steam API有调用限制吗？
 A: 是的，Steam API有速率限制。建议不要频繁调用，合理使用缓存。

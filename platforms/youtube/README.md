@@ -61,7 +61,7 @@ This module provides YouTube API integration for the PersonalizationMCP server.
 4. **Create API Key**
    - In the left menu, click "APIs & Services" → "Credentials"
    - Click "+ CREATE CREDENTIALS" → "API key"
-   - Copy the generated API key (like: `AIzaSyBOROoarHUQW4gVblNUprxFeovH25qUfuw`)
+   - Copy the generated API key (like: `your_youtube_api_key`)
    - (Optional) Click "Restrict key" to set usage restrictions
 
 ### Step 2: Setup OAuth2 (For Personal Data Access)

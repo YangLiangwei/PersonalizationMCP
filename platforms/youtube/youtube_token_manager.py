@@ -3,6 +3,7 @@ YouTube Token Manager
 自动管理YouTube OAuth2令牌的刷新和更新
 """
 
+import logging
 import json
 import os
 import time
@@ -10,6 +11,11 @@ from urllib.parse import urlencode
 from urllib.request import urlopen, Request
 from datetime import datetime, timedelta
 from typing import Optional, Dict
+
+from services.private_files import write_private_json
+
+
+logger = logging.getLogger(__name__)
 
 
 class YouTubeTokenManager:
@@ -33,18 +39,17 @@ class YouTubeTokenManager:
                 with open(self.tokens_file, 'r') as f:
                     tokens = json.load(f)
                     return tokens
-        except Exception as e:
-            print(f"❌ 加载令牌文件失败: {e}")
+        except Exception:
+            logger.debug("❌ 加载令牌文件失败")
         return None
     
     def _save_tokens(self, tokens: Dict) -> bool:
         """保存令牌到文件"""
         try:
-            with open(self.tokens_file, 'w') as f:
-                json.dump(tokens, f, indent=2)
+            write_private_json(self.tokens_file, tokens)
             return True
-        except Exception as e:
-            print(f"❌ 保存令牌文件失败: {e}")
+        except Exception:
+            logger.debug("❌ 保存令牌文件失败")
             return False
     
     def _refresh_access_token(self) -> Optional[Dict]:
@@ -55,7 +60,7 @@ class YouTubeTokenManager:
             
         required_fields = ['client_id', 'client_secret', 'refresh_token']
         if not all(field in tokens for field in required_fields):
-            print("❌ 缺少必要的认证信息")
+            logger.debug("❌ 缺少必要的认证信息")
             return None
         
         data = {
@@ -80,7 +85,7 @@ class YouTubeTokenManager:
                     tokens['refreshed_at'] = int(time.time())
                     
                     if self._save_tokens(tokens):
-                        print(f"✅ 成功刷新YouTube访问令牌: {result['access_token'][:30]}...")
+                        logger.debug("YouTube access token refreshed.")
                         self._tokens = tokens
                         self._last_refresh_time = time.time()
                         
@@ -91,12 +96,12 @@ class YouTubeTokenManager:
                         
                         return tokens
                     else:
-                        print("❌ 保存新令牌失败")
+                        logger.debug("❌ 保存新令牌失败")
                 else:
-                    print(f"❌ 刷新令牌失败: {result}")
+                    logger.debug("❌ 刷新令牌失败")
                     
-        except Exception as e:
-            print(f"❌ 刷新令牌时出错: {e}")
+        except Exception:
+            logger.debug("❌ 刷新令牌时出错")
             
         return None
     
@@ -105,12 +110,12 @@ class YouTubeTokenManager:
         # 加载当前令牌
         current_tokens = self._load_tokens()
         if not current_tokens:
-            print("❌ 没有找到令牌文件，请检查 youtube_tokens.json 是否存在")
+            logger.debug("❌ 没有找到令牌文件，请检查 youtube_tokens.json 是否存在")
             return None
         
         # 检查必要字段
         if 'access_token' not in current_tokens:
-            print("❌ 令牌文件中缺少 access_token 字段")
+            logger.debug("❌ 令牌文件中缺少 access_token 字段")
             return None
         
         # 检查令牌是否需要刷新
@@ -128,13 +133,13 @@ class YouTubeTokenManager:
         )
         
         if needs_refresh:
-            print(f"🔄 访问令牌需要刷新 (已使用 {time_since_refresh} 秒，有效期 {expires_in} 秒)")
+            logger.debug(f"🔄 访问令牌需要刷新 (已使用 {time_since_refresh} 秒，有效期 {expires_in} 秒)")
             refreshed_tokens = self._refresh_access_token()
             if refreshed_tokens:
-                print("✅ 令牌刷新成功")
+                logger.debug("✅ 令牌刷新成功")
                 return refreshed_tokens['access_token']
             else:
-                print("❌ 自动刷新失败，尝试使用现有令牌")
+                logger.debug("❌ 自动刷新失败，尝试使用现有令牌")
                 # 即使刷新失败，也尝试使用现有令牌
                 access_token = current_tokens.get('access_token')
                 if access_token:
@@ -142,7 +147,7 @@ class YouTubeTokenManager:
                 return access_token
         else:
             remaining_time = expires_in - time_since_refresh
-            print(f"✅ 当前令牌仍有效，剩余 {remaining_time} 秒")
+            logger.debug(f"✅ 当前令牌仍有效，剩余 {remaining_time} 秒")
             # 确保环境变量是最新的
             access_token = current_tokens['access_token']
             os.environ['YOUTUBE_ACCESS_TOKEN'] = access_token
@@ -150,7 +155,7 @@ class YouTubeTokenManager:
     
     def force_refresh(self) -> Optional[str]:
         """强制刷新令牌"""
-        print("🔄 强制刷新YouTube访问令牌...")
+        logger.debug("🔄 强制刷新YouTube访问令牌...")
         refreshed_tokens = self._refresh_access_token()
         if refreshed_tokens:
             return refreshed_tokens['access_token']
@@ -169,7 +174,7 @@ class YouTubeTokenManager:
         remaining_time = max(0, expires_in - time_since_refresh)
         
         return {
-            "access_token": tokens.get('access_token', 'N/A')[:30] + "..." if tokens.get('access_token') else 'N/A',
+            "has_access_token": bool(tokens.get("access_token")),
             "has_refresh_token": bool(tokens.get('refresh_token')),
             "expires_in": expires_in,
             "refreshed_at": datetime.fromtimestamp(refreshed_at).strftime('%Y-%m-%d %H:%M:%S') if refreshed_at else 'N/A',
@@ -178,39 +183,6 @@ class YouTubeTokenManager:
             "needs_refresh": remaining_time <= 300,
             "status": "🟢 有效" if remaining_time > 300 else "🟡 即将过期" if remaining_time > 0 else "🔴 已过期"
         }
-    
-    def _sync_to_mcp_config(self, access_token: str) -> bool:
-        """同步新的access_token到MCP配置文件"""
-        try:
-            import json
-            mcp_config_path = os.path.expanduser("~/.cursor/mcp.json")
-            
-            if not os.path.exists(mcp_config_path):
-                print(f"⚠️ MCP配置文件不存在: {mcp_config_path}")
-                return False
-            
-            # 读取现有配置
-            with open(mcp_config_path, 'r') as f:
-                config = json.load(f)
-            
-            # 更新YouTube access token
-            if 'mcpServers' in config and 'personalization-mcp' in config['mcpServers']:
-                if 'env' in config['mcpServers']['personalization-mcp']:
-                    config['mcpServers']['personalization-mcp']['env']['YOUTUBE_ACCESS_TOKEN'] = access_token
-                    
-                    # 保存更新后的配置
-                    with open(mcp_config_path, 'w') as f:
-                        json.dump(config, f, indent=2)
-                    
-                    print(f"✅ 已同步新令牌到MCP配置文件")
-                    return True
-            
-            print("⚠️ MCP配置文件格式不符合预期")
-            return False
-            
-        except Exception as e:
-            print(f"⚠️ 同步到MCP配置文件失败: {e}")
-            return False
 
 
 # 全局令牌管理器实例

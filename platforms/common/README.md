@@ -5,7 +5,8 @@ This module contains shared utilities and configurations used across all platfor
 ## Files
 
 - `platforms_config.py`: Centralized platform configuration management
-- `README.md`: This documentation file
+- `operations.py`: Shared operation declarations and results
+- `mcp_adapter.py`: FastMCP registration and tool error handling
 
 ## Platform Configuration
 
@@ -34,5 +35,4 @@ To add a new platform:
 
 1. Add a new `PlatformConfig` entry to the `PLATFORMS` dictionary
 2. Specify required and optional environment variables
-3. Set `enabled=True` when the platform is implemented
-4. Create the platform-specific module in its own subdirectory
+3. Set `module` to the platform’s operations module. Its declared operations will be available in the CLI and the MCP `full` profile.

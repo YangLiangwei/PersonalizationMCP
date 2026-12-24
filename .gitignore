@@ -50,6 +50,7 @@ logs/
 *.temp
 
 # Additional credential/token safety
+auth.json
 *.pem
 *.key
 *token*.json

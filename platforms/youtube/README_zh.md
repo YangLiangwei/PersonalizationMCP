@@ -62,7 +62,7 @@
 4. **创建 API 密钥**
    - 在左侧菜单中，点击"API和服务" → "凭据"
    - 点击"+ 创建凭据" → "API密钥"
-   - 复制生成的 API 密钥（类似：`AIzaSyBOROoarHUQW4gVblNUprxFeovH25qUfuw`）
+   - 复制生成的 API 密钥（类似：`your_youtube_api_key`）
    - （可选）点击"限制密钥"来设置使用限制
 
 ### 步骤 2: 设置 OAuth2（用于访问个人数据）

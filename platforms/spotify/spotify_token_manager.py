@@ -3,12 +3,18 @@ Spotify Token Manager
 Manages Spotify OAuth tokens with automatic refresh capabilities.
 """
 
+import logging
 import os
 import json
 import time
 from pathlib import Path
 from typing import Dict, Optional
 from .spotify_oauth_helper import SpotifyOAuthHelper
+
+from services.private_files import write_private_json
+
+
+logger = logging.getLogger(__name__)
 
 class SpotifyTokenManager:
     """Manages Spotify OAuth tokens with automatic refresh."""
@@ -25,11 +31,10 @@ class SpotifyTokenManager:
             tokens["expires_at"] = time.time() + tokens["expires_in"]
         
         try:
-            with open(self.token_file, "w") as f:
-                json.dump(tokens, f, indent=2)
-            print(f"✅ Tokens saved to {self.token_file}")
-        except Exception as e:
-            print(f"❌ Failed to save tokens: {e}")
+            write_private_json(self.token_file, tokens)
+            logger.debug(f"✅ Tokens saved to {self.token_file}")
+        except Exception:
+            logger.debug("❌ Failed to save tokens")
             raise
     
     def load_tokens(self) -> Optional[Dict]:
@@ -40,8 +45,8 @@ class SpotifyTokenManager:
         try:
             with open(self.token_file, "r") as f:
                 return json.load(f)
-        except Exception as e:
-            print(f"❌ Failed to load tokens: {e}")
+        except Exception:
+            logger.debug("❌ Failed to load tokens")
             return None
     
     def is_token_expired(self, tokens: Dict) -> bool:
@@ -56,11 +61,11 @@ class SpotifyTokenManager:
         """Refresh access token using refresh token."""
         tokens = self.load_tokens()
         if not tokens or "refresh_token" not in tokens:
-            print("❌ No refresh token available")
+            logger.debug("❌ No refresh token available")
             return None
         
         if not self.client_id or not self.client_secret:
-            print("❌ Spotify client credentials not configured")
+            logger.debug("❌ Spotify client credentials not configured")
             return None
         
         try:
@@ -72,11 +77,11 @@ class SpotifyTokenManager:
                 new_tokens["refresh_token"] = tokens["refresh_token"]
             
             self.save_tokens(new_tokens)
-            print("✅ Access token refreshed successfully")
+            logger.debug("✅ Access token refreshed successfully")
             return new_tokens["access_token"]
         
-        except Exception as e:
-            print(f"❌ Failed to refresh access token: {e}")
+        except Exception:
+            logger.debug("❌ Failed to refresh access token")
             return None
     
     def get_valid_access_token(self) -> Optional[str]:
@@ -87,7 +92,7 @@ class SpotifyTokenManager:
         
         # Check if token is expired
         if self.is_token_expired(tokens):
-            print("🔄 Access token expired, refreshing...")
+            logger.debug("🔄 Access token expired, refreshing...")
             return self.refresh_access_token()
         
         return tokens.get("access_token")
@@ -152,4 +157,4 @@ class SpotifyTokenManager:
         """Clear saved tokens."""
         if self.token_file.exists():
             self.token_file.unlink()
-            print("✅ Tokens cleared")
+            logger.debug("✅ Tokens cleared")

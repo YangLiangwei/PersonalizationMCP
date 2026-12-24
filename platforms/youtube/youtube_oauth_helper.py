@@ -4,6 +4,7 @@ YouTube OAuth2 Helper Script
 帮助获取 YouTube API 的 OAuth2 access token
 """
 
+import logging
 import json
 import os
 import webbrowser
@@ -18,6 +19,9 @@ from urllib.parse import urlparse
 YOUTUBE_OAUTH_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+logger = logging.getLogger(__name__)
+
 
 def get_device_code(client_id: str) -> dict:
     """获取设备代码和用户代码"""
@@ -35,7 +39,7 @@ def get_device_code(client_id: str) -> dict:
             result = json.loads(response.read().decode('utf-8'))
             return result
     except Exception as e:
-        print(f"❌ 获取设备代码时出错: {e}")
+        logger.info("❌ 获取设备代码时出错")
         return {}
 
 def poll_for_token(client_id: str, client_secret: str, device_code: str, interval: int = 5) -> dict:
@@ -54,8 +58,8 @@ def poll_for_token(client_id: str, client_secret: str, device_code: str, interva
     
     post_data = urlencode(data).encode('utf-8')
     
-    print("⏳ 等待用户授权...")
-    print("💡 请在浏览器中完成授权，然后回到这里等待...")
+    logger.info("⏳ 等待用户授权...")
+    logger.info("💡 请在浏览器中完成授权，然后回到这里等待...")
     
     max_attempts = 60  # 最多等待 5 分钟
     attempts = 0
@@ -71,24 +75,24 @@ def poll_for_token(client_id: str, client_secret: str, device_code: str, interva
                 if 'access_token' in result:
                     return result
                 elif result.get('error') == 'authorization_pending':
-                    print("⏳ 仍在等待授权...")
+                    logger.info("⏳ 仍在等待授权...")
                     time.sleep(interval)
                     attempts += 1
                 elif result.get('error') == 'slow_down':
-                    print("⏳ 请求过于频繁，增加等待时间...")
+                    logger.info("⏳ 请求过于频繁，增加等待时间...")
                     interval += 1
                     time.sleep(interval)
                     attempts += 1
                 else:
-                    print(f"❌ 授权失败: {result}")
+                    logger.info("❌ 授权失败")
                     return {}
                     
         except Exception as e:
-            print(f"❌ 轮询时出错: {e}")
+            logger.info("❌ 轮询时出错")
             time.sleep(interval)
             attempts += 1
     
-    print("❌ 授权超时，请重试")
+    logger.info("❌ 授权超时，请重试")
     return {}
 
 def refresh_access_token(client_id: str, client_secret: str, refresh_token: str) -> dict:
@@ -109,7 +113,7 @@ def refresh_access_token(client_id: str, client_secret: str, refresh_token: str)
             result = json.loads(response.read().decode('utf-8'))
             return result
     except Exception as e:
-        print(f"❌ 刷新 token 时出错: {e}")
+        logger.info("❌ 刷新 token 时出错")
         return {}
 
 def save_tokens(tokens: dict):
@@ -117,7 +121,7 @@ def save_tokens(tokens: dict):
     tokens_file = "youtube_tokens.json"
     with open(tokens_file, 'w') as f:
         json.dump(tokens, f, indent=2)
-    print(f"✅ Tokens 已保存到 {tokens_file}")
+    logger.info(f"✅ Tokens 已保存到 {tokens_file}")
 
 def load_tokens() -> dict:
     """从文件加载 tokens"""
@@ -128,6 +132,7 @@ def load_tokens() -> dict:
     return {}
 
 def main():
+    logging.basicConfig(level=logging.INFO, format='%(message)s')
     print("🎥 YouTube OAuth2 助手")
     print("=" * 50)
     

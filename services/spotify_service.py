@@ -8,8 +8,10 @@ from typing import Any, Dict
 
 from platforms.spotify.spotify_token_manager import SpotifyTokenManager
 
+from platforms.common.operations import OperationError
 
-def _get_valid_oauth_token(access_token: str | None = None) -> str | None:
+
+def get_valid_oauth_token(access_token: str | None = None) -> str | None:
     if access_token and access_token.strip() and access_token != "null":
         return access_token
 
@@ -27,14 +29,39 @@ def _get_valid_oauth_token(access_token: str | None = None) -> str | None:
     return None
 
 
+def require_oauth_token(access_token: str | None) -> str:
+    token = get_valid_oauth_token(access_token)
+    if not token:
+        raise OperationError("No valid OAuth token available. Please complete OAuth authentication first.")
+    return token
+
+
+def get_library_page(
+    collection: str, limit: int, offset: int, access_token: str | None
+) -> dict[str, Any]:
+    token = require_oauth_token(access_token)
+    try:
+        with httpx.Client() as client:
+            response = client.get(
+                f"https://api.spotify.com/v1/me/{collection}",
+                headers={"Authorization": f"Bearer {token}"},
+                params={"limit": min(limit, 50), "offset": offset},
+            )
+            response.raise_for_status()
+            data = response.json()
+    except (httpx.HTTPError, ValueError) as error:
+        raise OperationError(f"Failed to get Spotify {collection}: {error}") from error
+    return {"status": "success", "total": data.get("total", 0), "items": data.get("items", [])}
+
+
 class SpotifyService:
     @staticmethod
     def credentials_status() -> str:
         client_id = os.getenv("SPOTIFY_CLIENT_ID")
         client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
         if not client_id or not client_secret:
-            return "❌ Spotify API credentials not found in environment variables"
-        return f"✅ Spotify API credentials found: Client ID={client_id[:8]}..."
+            raise OperationError("Spotify API credentials not found in environment variables")
+        return "Spotify API credentials configured."
 
     @staticmethod
     def get_config() -> str:
@@ -55,22 +82,28 @@ class SpotifyService:
             new_token = token_manager.refresh_access_token()
             if new_token:
                 return {"status": "success", "message": "✅ Spotify access token refreshed successfully"}
-            return {"status": "error", "message": "❌ Failed to refresh token. Please re-authenticate."}
+            raise OperationError("❌ Failed to refresh token. Please re-authenticate.")
+        except OperationError:
+            raise
         except Exception as e:
-            return {"status": "error", "message": f"Token refresh failed: {str(e)}"}
+            raise OperationError(f"Token refresh failed: {str(e)}")
 
     @staticmethod
     def auto_refresh_if_needed() -> Dict[str, Any]:
         try:
             token_manager = SpotifyTokenManager()
             result = token_manager.ensure_valid_token()
+            if result["status"] == "error":
+                raise OperationError(result["message"])
             return {
                 "status": "success",
                 "message": f"✅ Token status: {result['message']}",
                 "token_refreshed": result.get("refreshed", False),
             }
+        except OperationError:
+            raise
         except Exception as e:
-            return {"status": "error", "message": f"Auto refresh failed: {str(e)}"}
+            raise OperationError(f"Auto refresh failed: {str(e)}")
 
     @staticmethod
     def token_status() -> Dict[str, Any]:
@@ -79,16 +112,11 @@ class SpotifyService:
             status = token_manager.get_token_status()
             return {"status": "success", "token_info": status}
         except Exception as e:
-            return {"status": "error", "message": f"Failed to get token status: {str(e)}"}
+            raise OperationError(f"Failed to get token status: {str(e)}")
 
     @staticmethod
     def get_current_user_profile(access_token: str | None = None) -> Dict[str, Any]:
-        token = _get_valid_oauth_token(access_token)
-        if not token:
-            return {
-                "status": "error",
-                "message": "No valid OAuth token available. Please complete OAuth authentication first.",
-            }
+        token = require_oauth_token(access_token)
         try:
             headers = {"Authorization": f"Bearer {token}"}
             with httpx.Client() as client:
@@ -109,16 +137,11 @@ class SpotifyService:
                 },
             }
         except httpx.HTTPError as e:
-            return {"status": "error", "message": f"Failed to get user profile: {e}"}
+            raise OperationError(f"Failed to get user profile: {e}")
 
     @staticmethod
     def get_recently_played(limit: int = 50, access_token: str | None = None) -> Dict[str, Any]:
-        token = _get_valid_oauth_token(access_token)
-        if not token:
-            return {
-                "status": "error",
-                "message": "No valid OAuth token available. Please complete OAuth authentication first.",
-            }
+        token = require_oauth_token(access_token)
         try:
             headers = {"Authorization": f"Bearer {token}"}
             params = {"limit": min(limit, 50)}
@@ -156,4 +179,4 @@ class SpotifyService:
                 "cursors": data.get("cursors", {}),
             }
         except httpx.HTTPError as e:
-            return {"status": "error", "message": f"Failed to get recently played tracks: {e}"}
+            raise OperationError(f"Failed to get recently played tracks: {e}")

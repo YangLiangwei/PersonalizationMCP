@@ -4,11 +4,18 @@ Reddit token management system.
 This module handles Reddit OAuth2 token storage, retrieval, and automatic refresh.
 """
 
+import asyncio
+import logging
 import json
 import os
 import time
 from typing import Dict, Any, Optional
 from pathlib import Path
+
+from services.private_files import write_private_json
+
+
+logger = logging.getLogger(__name__)
 
 
 class RedditTokenManager:
@@ -38,8 +45,7 @@ class RedditTokenManager:
         # Add refresh timestamp
         token_data["refreshed_at"] = time.time()
         
-        with open(self.token_file, "w") as f:
-            json.dump(token_data, f, indent=2)
+        write_private_json(self.token_file, token_data)
     
     def load_tokens(self) -> Optional[Dict[str, Any]]:
         """
@@ -58,67 +64,42 @@ class RedditTokenManager:
             return None
     
     def get_valid_access_token(self) -> Optional[str]:
-        """
-        Get a valid access token, refreshing if necessary.
-        
-        Returns:
-            Valid access token or None if unavailable
-        """
+        """Get a valid token from synchronous callers."""
+        return asyncio.run(self.get_valid_access_token_async())
+
+    async def get_valid_access_token_async(self) -> Optional[str]:
+        """Get a valid token and refresh it if it expires within five minutes."""
         tokens = self.load_tokens()
         if not tokens:
             return None
-        
-        # Check if token is still valid (with 5-minute buffer)
-        expires_at = tokens.get("expires_at", 0)
-        if time.time() < (expires_at - 300):  # 5-minute buffer
+        if time.time() < tokens.get("expires_at", 0) - 300:
             return tokens.get("access_token")
-        
-        # Token is expired or about to expire, try to refresh
-        if "refresh_token" in tokens:
-            return self._refresh_token(tokens["refresh_token"])
-        
+        refresh_token = tokens.get("refresh_token")
+        if refresh_token:
+            return await self.refresh_access_token(refresh_token)
         return None
-    
-    def _refresh_token(self, refresh_token: str) -> Optional[str]:
-        """
-        Refresh access token using refresh token.
-        
-        Args:
-            refresh_token: Reddit refresh token
-            
-        Returns:
-            New access token or None if refresh failed
-        """
+
+    async def refresh_access_token(self, refresh_token: str) -> Optional[str]:
+        """Refresh and save a token, keeping the old refresh token if omitted."""
+        from .reddit_oauth_helper import RedditOAuthHelper
+
+        client_id = os.getenv("REDDIT_CLIENT_ID")
+        client_secret = os.getenv("REDDIT_CLIENT_SECRET")
+        redirect_uri = os.getenv("REDDIT_REDIRECT_URI", "http://localhost:8888/callback")
+        if not client_id or not client_secret:
+            return None
+
         try:
-            import os
-            from .reddit_oauth_helper import RedditOAuthHelper
-            
-            client_id = os.getenv("REDDIT_CLIENT_ID")
-            client_secret = os.getenv("REDDIT_CLIENT_SECRET")
-            redirect_uri = os.getenv("REDDIT_REDIRECT_URI", "http://localhost:8888/callback")
-            
-            if not client_id or not client_secret:
-                return None
-            
-            oauth_helper = RedditOAuthHelper(
-                client_id=client_id,
-                client_secret=client_secret,
-                redirect_uri=redirect_uri
-            )
-            
-            # Refresh token (this needs to be implemented)
-            import asyncio
-            new_tokens = asyncio.run(oauth_helper.refresh_access_token(refresh_token))
-            
-            if new_tokens and "access_token" in new_tokens:
+            oauth_helper = RedditOAuthHelper(client_id, client_secret, redirect_uri)
+            new_tokens = await oauth_helper.refresh_access_token(refresh_token)
+            if new_tokens and new_tokens.get("access_token"):
+                new_tokens["refresh_token"] = new_tokens.get("refresh_token") or refresh_token
                 self.save_tokens(new_tokens)
                 return new_tokens["access_token"]
-                
-        except Exception as e:
-            print(f"Failed to refresh Reddit token: {e}")
-        
+        except Exception:
+            logger.debug("Failed to refresh Reddit token")
         return None
-    
+
     def clear_tokens(self) -> None:
         """Clear stored tokens."""
         if self.token_file.exists():

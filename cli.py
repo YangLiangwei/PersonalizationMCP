@@ -3,42 +3,29 @@
 
 from __future__ import annotations
 
+import asyncio
+from functools import update_wrapper
+from inspect import iscoroutinefunction, signature
 import json
+import logging
 import os
-import re
-from typing import Any
+from typing import Annotated, Any
 
 import typer
 
+from platforms.common.operations import Operation, OperationResult, module_operations
+from platforms.common.platforms_config import PLATFORMS, enabled_platforms
 from server import TOOL_PROFILES, create_mcp_server
+from services import core_operations
 from services.config_store import load_config_into_env, set_config_values
-from services.status_service import build_personalization_status
-from services.steam_service import SteamService
-from services.youtube_service import YouTubeService
-from services.spotify_service import SpotifyService
-from services.reddit_service import RedditService
-from services.bilibili_service import BilibiliService
 
-app = typer.Typer(help="PersonalizationMCP command line tool")
-steam_app = typer.Typer(help="Steam commands")
-youtube_app = typer.Typer(help="YouTube commands")
-spotify_app = typer.Typer(help="Spotify commands")
-reddit_app = typer.Typer(help="Reddit commands")
-bilibili_app = typer.Typer(help="Bilibili commands")
+app = typer.Typer(help="PersonalizationMCP command line tool", pretty_exceptions_show_locals=False)
 
-PLATFORM_REQUIREMENTS: dict[str, dict[str, list[str]]] = {
-    "steam": {"required": ["STEAM_API_KEY", "STEAM_USER_ID"], "optional": []},
-    "youtube": {"required": ["YOUTUBE_API_KEY"], "optional": []},
-    "bilibili": {"required": ["BILIBILI_SESSDATA", "BILIBILI_BILI_JCT"], "optional": ["BILIBILI_BUVID3"]},
-    "spotify": {
-        "required": ["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"],
-        "optional": ["SPOTIFY_REDIRECT_URI"],
-    },
-    "reddit": {
-        "required": ["REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"],
-        "optional": ["REDDIT_REDIRECT_URI"],
-    },
-}
+
+@app.callback()
+def load_config(context: typer.Context) -> None:
+    if context.invoked_subcommand != "onboarding":
+        load_config_into_env()
 
 
 @app.command("profiles")
@@ -52,122 +39,123 @@ def list_profiles() -> None:
             typer.echo(f"- {name}: {len(allowlist)} tools")
 
 
-@app.command("status")
-def status() -> None:
-    """Show personalization integration status (same as MCP tool output)."""
-    typer.echo(build_personalization_status())
+def _emit(value: Any) -> None:
+    typer.echo(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))
 
 
-def _redact_text(text: str) -> str:
-    # key=value style redaction
-    text = re.sub(r"(?i)(api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|sessdata|bili[_-]?jct|buvid3)\s*=\s*[^,\s\n]+", r"\1=***", text)
-    # bare long token-like strings
-    text = re.sub(r"\b[A-Za-z0-9_-]{24,}\b", lambda m: m.group(0)[:6] + "***", text)
-    return text
-
-
-def _normalize_result(platform: str, action: str, raw: Any) -> dict[str, Any]:
-    text = _redact_text(str(raw))
-    lower = text.lower()
-    ok = not any(x in lower for x in ["❌", "error", "not found", "not configured", "failed"])
-    payload: dict[str, Any] = {
-        "ok": ok,
+def _credentials_payload(platform: str, result: OperationResult) -> dict[str, Any]:
+    value = result.value
+    message = (value.get("message") or value.get("result")) if isinstance(value, dict) else value
+    next_step = PLATFORMS[platform].onboarding_hint or (
+        f"Configure {platform} with `personalhub onboarding --platform {platform}`."
+    )
+    return {
+        "ok": result.ok,
         "platform": platform,
-        "action": action,
-        "message": text,
-        "next_step": "" if ok else f"Complete {platform} required credentials and re-run `personalhub {platform} credentials`.",
+        "action": "credentials",
+        "message": result.error or message,
+        "next_step": "" if result.ok else next_step,
     }
-    return payload
 
 
-def _emit(payload: dict[str, Any]) -> None:
-    typer.echo(json.dumps(payload, ensure_ascii=False))
+def _operation_command(platform: str, operation: Operation):
+    handler = operation.handler
+    aliases = dict(operation.option_aliases)
+    is_async = iscoroutinefunction(handler)
+
+    def invoke(**kwargs):
+        if is_async:
+            result = asyncio.run(operation.run_async(**kwargs))
+        else:
+            result = operation.run(**kwargs)
+        if operation.credential_check:
+            _emit(_credentials_payload(platform, result))
+        elif result.ok:
+            _emit(result.value)
+        else:
+            _emit({"ok": False, "error": result.error})
+        if not result.ok:
+            raise typer.Exit(1)
+
+    update_wrapper(invoke, handler)
+    handler_signature = signature(handler, eval_str=True)
+    parameters = []
+    for parameter in handler_signature.parameters.values():
+        option = "--" + parameter.name.replace("_", "-")
+        flags = (option, aliases[parameter.name]) if parameter.name in aliases else (option,)
+        if parameter.annotation is bool:
+            flags = (f"{option}/--no-{option[2:]}",)
+        parameters.append(parameter.replace(annotation=Annotated[parameter.annotation, typer.Option(*flags)]))
+    invoke.__signature__ = handler_signature.replace(parameters=parameters, return_annotation=None)
+    return invoke
 
 
 def _parse_set_values(values: list[str]) -> dict[str, str]:
     updates: dict[str, str] = {}
     for item in values:
         if "=" not in item:
-            raise typer.BadParameter(f"Invalid --set value '{item}', expected KEY=VALUE")
+            raise typer.BadParameter("Expected --set KEY=VALUE")
         key, value = item.split("=", 1)
         key = key.strip()
         value = value.strip()
         if not key:
-            raise typer.BadParameter(f"Invalid --set key in '{item}'")
+            raise typer.BadParameter("Expected a non-empty key in --set KEY=VALUE")
         updates[key] = value
     return updates
 
 
 def _normalize_platforms(platform: str, all_platforms: bool) -> list[str]:
+    enabled = dict(enabled_platforms())
     if all_platforms:
-        return list(PLATFORM_REQUIREMENTS.keys())
-
-    if not platform.strip():
+        return list(enabled)
+    selected = [item.strip().lower() for item in platform.split(",") if item.strip()]
+    if not selected:
         raise typer.BadParameter("Use --platform steam,youtube or --all")
-
-    selected = [p.strip().lower() for p in platform.split(",") if p.strip()]
-    invalid = [p for p in selected if p not in PLATFORM_REQUIREMENTS]
+    invalid = [item for item in selected if item not in enabled]
     if invalid:
         raise typer.BadParameter(f"Unknown platform(s): {', '.join(invalid)}")
     return selected
 
 
-def _run_credentials_check(platform: str) -> dict[str, Any]:
-    if platform == "steam":
-        raw = SteamService.credentials_status()
-    elif platform == "youtube":
-        raw = YouTubeService.credentials_status()
-    elif platform == "bilibili":
-        raw = BilibiliService.credentials_status()
-    elif platform == "spotify":
-        raw = SpotifyService.credentials_status()
-    elif platform == "reddit":
-        raw = RedditService.credentials_status()
-    else:
-        raw = "Unsupported platform"
-    return _normalize_result(platform, "credentials", raw)
-
-
 @app.command("onboarding")
 def onboarding(
-    platform: str = typer.Option("", help="Comma-separated platforms: steam,youtube,bilibili,spotify,reddit"),
+    platform: str = typer.Option("", help="Comma-separated platform names"),
     all_platforms: bool = typer.Option(False, "--all", help="Configure all platforms"),
     set_values: list[str] = typer.Option(None, "--set", help="Set KEY=VALUE (repeatable, non-interactive friendly)"),
     dry_run: bool = typer.Option(False, help="Only show missing fields, do not write config"),
     config_file: str = typer.Option("", help="Config file path relative to project root (default: config)"),
 ) -> None:
     """Interactive credentials onboarding for one or more platforms."""
+    targets = _normalize_platforms(platform, all_platforms)
     load_config_into_env(config_file or None)
     preset_updates = _parse_set_values(set_values or [])
     if preset_updates and not dry_run:
         set_config_values(preset_updates, config_file or None)
-    targets = _normalize_platforms(platform, all_platforms)
-
     configured: list[str] = []
     needs_input: list[str] = []
 
-    for p in targets:
-        req = PLATFORM_REQUIREMENTS[p]
+    for platform_id in targets:
+        platform_config = PLATFORMS[platform_id]
         updates: dict[str, str] = {}
 
-        typer.echo(f"\n[{p}] setup")
-        for key in req["required"]:
-            current = os.getenv(key, "")
+        typer.echo(f"\n[{platform_id}] setup")
+        for key in platform_config.required_env_vars:
+            current = preset_updates.get(key, os.getenv(key, ""))
             if current:
                 typer.echo(f"- {key}: already set")
                 continue
             if dry_run:
-                needs_input.append(f"{p}:{key}")
+                needs_input.append(f"{platform_id}:{key}")
                 continue
-            value = typer.prompt(f"Enter {key}").strip()
+            value = typer.prompt(f"Enter {key}", hide_input=key.endswith(("_KEY", "_SECRET"))).strip()
             if not value:
-                needs_input.append(f"{p}:{key}")
+                needs_input.append(f"{platform_id}:{key}")
             else:
                 updates[key] = value
 
-        for key in req["optional"]:
+        for key in platform_config.optional_env_vars:
             current = os.getenv(key, "")
-            if current or dry_run:
+            if current or dry_run or key.endswith("_TOKEN"):
                 continue
             value = typer.prompt(f"Enter {key} (optional)", default="", show_default=False).strip()
             if value:
@@ -176,13 +164,22 @@ def onboarding(
         if updates and not dry_run:
             set_config_values(updates, config_file or None)
 
-        result = _run_credentials_check(p)
-        typer.echo(f"- credentials: {result['message']}")
-
-        if not result["ok"]:
-            needs_input.append(p)
+        if dry_run:
+            ready = not any(item.startswith(f"{platform_id}:") for item in needs_input)
+            if platform_config.readiness is not None:
+                ready = platform_config.is_configured()
+            typer.echo(f"- configuration: {'present' if ready else 'needs setup'}")
         else:
-            configured.append(p)
+            result = platform_config.credentials.run()
+            typer.echo(f"- credentials: {_credentials_payload(platform_id, result)['message']}")
+            ready = result.ok
+
+        if ready:
+            configured.append(platform_id)
+        else:
+            needs_input.append(platform_id)
+            if platform_config.onboarding_hint:
+                typer.echo(f"- {platform_config.onboarding_hint}")
 
     typer.echo("\nConfigured:")
     typer.echo(", ".join(sorted(set(configured))) if configured else "(none)")
@@ -201,139 +198,24 @@ def serve(
     if profile not in TOOL_PROFILES:
         raise typer.BadParameter(f"Unknown profile '{profile}'. Use 'profiles' to list available values.")
 
-    extra = allow_tool or []
-    os.environ["MCP_TOOL_PROFILE"] = profile
-    if extra:
-        os.environ["MCP_EXTRA_ALLOWED_TOOLS"] = ",".join(extra)
-
-    typer.echo(f"Starting PersonalizationMCP with profile='{profile}'")
-    if extra:
-        typer.echo(f"Extra allowed tools: {', '.join(extra)}")
-
-    create_mcp_server(profile=profile, extra_allowed_tools=extra).run()
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    typer.echo(f"Starting PersonalizationMCP with profile='{profile}'", err=True)
+    create_mcp_server(profile=profile, extra_allowed_tools=allow_tool).run()
 
 
-@steam_app.command("credentials")
-def steam_credentials() -> None:
-    """Check Steam credential status."""
-    _emit(_normalize_result("steam", "credentials", SteamService.credentials_status()))
+for operation in module_operations(core_operations):
+    app.command(operation.cli_name)(_operation_command("", operation))
 
-
-@steam_app.command("library")
-def steam_library(steamid: str = typer.Option(None, help="Steam ID (defaults to STEAM_USER_ID)")) -> None:
-    """Show Steam game library summary."""
-    typer.echo(SteamService.get_library(steamid=steamid))
-
-
-@steam_app.command("profile")
-def steam_profile(steamid: str = typer.Option(None, help="Steam ID (defaults to STEAM_USER_ID)")) -> None:
-    """Show Steam profile summary."""
-    typer.echo(SteamService.get_profile(steamid=steamid))
-
-
-app.add_typer(steam_app, name="steam")
-
-
-@youtube_app.command("credentials")
-def youtube_credentials() -> None:
-    """Check YouTube credential status."""
-    _emit(_normalize_result("youtube", "credentials", YouTubeService.credentials_status()))
-
-
-@youtube_app.command("search")
-def youtube_search(
-    query: str = typer.Option(..., "--query", "-q", help="Search query"),
-    max_results: int = typer.Option(10, help="Max results (<=50)"),
-) -> None:
-    """Search YouTube videos."""
-    typer.echo(YouTubeService.search_videos(query=query, max_results=max_results))
-
-
-@youtube_app.command("trending")
-def youtube_trending(
-    region_code: str = typer.Option("US", help="Region code"),
-    max_results: int = typer.Option(10, help="Max results (<=50)"),
-) -> None:
-    """Show YouTube trending videos."""
-    typer.echo(YouTubeService.get_trending(region_code=region_code, max_results=max_results))
-
-
-app.add_typer(youtube_app, name="youtube")
-
-
-@spotify_app.command("credentials")
-def spotify_credentials() -> None:
-    """Check Spotify credential status."""
-    typer.echo(SpotifyService.credentials_status())
-
-
-@spotify_app.command("token-status")
-def spotify_token_status() -> None:
-    """Show Spotify OAuth token status."""
-    typer.echo(SpotifyService.token_status())
-
-
-@spotify_app.command("recent")
-def spotify_recent(limit: int = typer.Option(20, help="Number of recently played tracks (<=50)")) -> None:
-    """Show recently played Spotify tracks."""
-    typer.echo(SpotifyService.get_recently_played(limit=limit))
-
-
-app.add_typer(spotify_app, name="spotify")
-
-
-@reddit_app.command("credentials")
-def reddit_credentials() -> None:
-    """Check Reddit credential status."""
-    _emit(_normalize_result("reddit", "credentials", RedditService.credentials_status()))
-
-
-@reddit_app.command("token-status")
-def reddit_token_status() -> None:
-    """Show Reddit OAuth token status."""
-    typer.echo(RedditService.token_status())
-
-
-@reddit_app.command("subreddits")
-def reddit_subreddits(limit: int = typer.Option(20, help="Number of subscribed subreddits (<=100)")) -> None:
-    """Show subscribed Reddit communities."""
-    typer.echo(RedditService.get_user_subreddits(limit=limit))
-
-
-app.add_typer(reddit_app, name="reddit")
-
-
-@bilibili_app.command("credentials")
-def bilibili_credentials() -> None:
-    """Check Bilibili credential status."""
-    typer.echo(BilibiliService.credentials_status())
-
-
-@bilibili_app.command("search")
-def bilibili_search(
-    keyword: str = typer.Option(..., "--keyword", "-k", help="Search keyword"),
-    page: int = typer.Option(1, help="Page number"),
-    order: str = typer.Option("totalrank", help="Sort order"),
-) -> None:
-    """Search Bilibili videos."""
-    typer.echo(BilibiliService.search_videos(keyword=keyword, page=page, order=order))
-
-
-@bilibili_app.command("video")
-def bilibili_video_info(bvid: str = typer.Option(..., "--bvid", help="Bilibili video BVID")) -> None:
-    """Get Bilibili video details."""
-    typer.echo(BilibiliService.get_video_info(bvid=bvid))
-
-
-app.add_typer(bilibili_app, name="bilibili")
+for platform, config in enabled_platforms():
+    group = typer.Typer(help=f"{config.name} commands")
+    for operation in config.operations:
+        group.command(operation.cli_name)(_operation_command(platform, operation))
+    app.add_typer(group, name=platform)
 
 
 def main() -> None:
-    load_config_into_env()
     app()
 
 
 if __name__ == "__main__":
     main()
-
-

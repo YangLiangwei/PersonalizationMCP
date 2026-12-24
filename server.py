@@ -6,21 +6,17 @@ Main server that integrates multiple platforms for personalized AI interactions.
 
 from __future__ import annotations
 
+import logging
 import os
-from typing import Callable, Iterable
+from typing import Iterable
 
 from mcp.server.fastmcp import FastMCP
 
+from platforms.common.mcp_adapter import register_mcp_operations
+from platforms.common.operations import module_operations
+from platforms.common.platforms_config import platform_operations
+from services import core_operations
 from services.config_store import load_config_into_env
-
-from services.status_service import build_personalization_status
-
-# Import platform modules
-from platforms.steam.steam_mcp import setup_steam_mcp
-from platforms.youtube.youtube_mcp import setup_youtube_mcp
-from platforms.bilibili.bilibili_mcp import setup_bilibili_mcp
-from platforms.spotify.spotify_mcp import setup_spotify_mcp
-from platforms.reddit.reddit_mcp import setup_reddit_mcp
 
 
 TOOL_PROFILES: dict[str, set[str] | None] = {
@@ -61,33 +57,6 @@ TOOL_PROFILES: dict[str, set[str] | None] = {
 }
 
 
-def _build_tool_filter(mcp: FastMCP, allowed_tools: set[str] | None) -> None:
-    """Patch mcp.tool decorator so only allow-listed tools are registered."""
-    if allowed_tools is None:
-        return
-
-    original_tool = mcp.tool
-
-    def filtered_tool(*dargs, **dkwargs):
-        # @mcp.tool without params (rare, but support it)
-        if dargs and callable(dargs[0]) and len(dargs) == 1 and not dkwargs:
-            func = dargs[0]
-            if func.__name__ not in allowed_tools:
-                return func
-            return original_tool(func)
-
-        # @mcp.tool() or @mcp.tool(name="...")
-        def decorator(func: Callable):
-            tool_name = dkwargs.get("name") or func.__name__
-            if tool_name not in allowed_tools:
-                return func
-            return original_tool(*dargs, **dkwargs)(func)
-
-        return decorator
-
-    mcp.tool = filtered_tool
-
-
 def create_mcp_server(profile: str = "full", extra_allowed_tools: Iterable[str] | None = None) -> FastMCP:
     """Create and configure MCP server with optional tool exposure profile."""
     if profile not in TOOL_PROFILES:
@@ -103,29 +72,8 @@ def create_mcp_server(profile: str = "full", extra_allowed_tools: Iterable[str] 
         if extra_allowed_tools:
             effective_allowlist.update(t for t in extra_allowed_tools if t)
 
-    _build_tool_filter(mcp, effective_allowlist)
-
-    @mcp.tool()
-    def add(a: int, b: int) -> int:
-        """Add two integers."""
-        return a + b
-
-    @mcp.tool()
-    def test_connection() -> str:
-        """Test if the MCP server is working."""
-        return "✅ MCP Server is working perfectly!"
-
-    @mcp.tool()
-    def get_personalization_status() -> str:
-        """Get overall personalization server status."""
-        return build_personalization_status()
-
-    # Setup platform integrations (tool filter will decide what gets exposed)
-    setup_steam_mcp(mcp)
-    setup_youtube_mcp(mcp)
-    setup_bilibili_mcp(mcp)
-    setup_spotify_mcp(mcp)
-    setup_reddit_mcp(mcp)
+    register_mcp_operations(mcp, module_operations(core_operations), effective_allowlist)
+    register_mcp_operations(mcp, platform_operations(), effective_allowlist)
 
     return mcp
 
@@ -138,6 +86,8 @@ def main() -> None:
     - MCP_EXTRA_ALLOWED_TOOLS: comma-separated extra tool names
     """
     load_config_into_env()
+    # HTTPX logs full URLs at INFO. Some platform APIs authenticate in the query string.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     profile = os.getenv("MCP_TOOL_PROFILE", "full").strip() or "full"
     extra = [x.strip() for x in os.getenv("MCP_EXTRA_ALLOWED_TOOLS", "").split(",") if x.strip()]
     mcp = create_mcp_server(profile=profile, extra_allowed_tools=extra)

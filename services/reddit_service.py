@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import quote, urlencode
 
 import httpx
 import os
 
+from platforms.common.operations import OperationError
 from platforms.reddit.reddit_token_manager import RedditTokenManager
 
 
@@ -17,17 +18,14 @@ TOKEN_PATH = str((Path(__file__).resolve().parents[1] / "platforms" / "reddit" /
 
 async def _ensure_valid_oauth_token() -> Optional[str]:
     token_manager = RedditTokenManager(TOKEN_PATH)
-    return token_manager.get_valid_access_token()
+    return await token_manager.get_valid_access_token_async()
 
 
-async def _make_reddit_api_request(endpoint: str, access_token: Optional[str] = None) -> Dict[str, Any]:
+async def make_reddit_api_request(endpoint: str, access_token: Optional[str] = None) -> Dict[str, Any]:
     if not access_token:
         access_token = await _ensure_valid_oauth_token()
         if not access_token:
-            return {
-                "status": "error",
-                "message": "No valid OAuth token available. Please complete OAuth authentication first.",
-            }
+            raise OperationError("No valid Reddit OAuth token available. Complete OAuth authentication first.")
 
     headers = {
         "Authorization": f"Bearer {access_token}",
@@ -41,14 +39,37 @@ async def _make_reddit_api_request(endpoint: str, access_token: Optional[str] = 
         return response.json()
 
 
+async def reddit_query(endpoint: str, access_token: str, result_key: str) -> dict[str, Any]:
+    try:
+        result = await make_reddit_api_request(endpoint, access_token or None)
+    except (httpx.HTTPError, ValueError) as error:
+        raise OperationError(f"Failed to get Reddit {result_key.replace('_', ' ')}: {error}") from error
+    return {"status": "success", result_key: result}
+
+
+async def reddit_user_listing(
+    listing: str, access_token: str, username: str, limit: int, result_key: str, sort: str | None = None
+) -> dict[str, Any]:
+    if not username:
+        profile = await reddit_query("/api/v1/me", access_token, "user_profile")
+        username = profile["user_profile"].get("name", "")
+        if not username:
+            raise OperationError("Could not determine the current Reddit username.")
+    params = {"limit": str(max(1, min(limit, 100)))}
+    if sort is not None:
+        params["sort"] = sort
+    endpoint = f"/user/{quote(username, safe='')}/{listing}?{urlencode(params)}"
+    return await reddit_query(endpoint, access_token, result_key)
+
+
 class RedditService:
     @staticmethod
     def credentials_status() -> Dict[str, Any]:
         client_id = os.getenv("REDDIT_CLIENT_ID")
         client_secret = os.getenv("REDDIT_CLIENT_SECRET")
         if not client_id or not client_secret:
-            return {"result": "❌ Reddit API credentials not found in config"}
-        return {"result": f"✅ Reddit API credentials found: Client ID={client_id[:8]}..."}
+            raise OperationError("Reddit API credentials not found in config")
+        return {"result": "Reddit API credentials configured."}
 
     @staticmethod
     def get_config() -> Dict[str, Any]:
@@ -56,7 +77,7 @@ class RedditService:
         client_secret = os.getenv("REDDIT_CLIENT_SECRET")
         redirect_uri = os.getenv("REDDIT_REDIRECT_URI")
         if not client_id or not client_secret:
-            return {"status": "not_configured", "message": "Reddit API not configured"}
+            raise OperationError("Reddit API not configured")
         return {
             "status": "configured",
             "has_client_id": bool(client_id),
@@ -66,30 +87,34 @@ class RedditService:
         }
 
     @staticmethod
-    def refresh_token() -> Dict[str, Any]:
+    async def refresh_token() -> Dict[str, Any]:
         try:
             token_manager = RedditTokenManager(TOKEN_PATH)
             tokens = token_manager.load_tokens()
             if not tokens or "refresh_token" not in tokens:
-                return {"status": "error", "message": "No refresh token available"}
+                raise OperationError("No refresh token available")
 
-            new_access_token = token_manager._refresh_token(tokens["refresh_token"])
+            new_access_token = await token_manager.refresh_access_token(tokens["refresh_token"])
             if new_access_token:
                 return {"status": "success", "message": "✅ Reddit token refreshed successfully"}
-            return {"status": "error", "message": "Failed to refresh token"}
+            raise OperationError("Failed to refresh token")
+        except OperationError:
+            raise
         except Exception as e:
-            return {"status": "error", "message": f"Token refresh failed: {str(e)}"}
+            raise OperationError(f"Token refresh failed: {str(e)}")
 
     @staticmethod
-    def auto_refresh_if_needed() -> Dict[str, Any]:
+    async def auto_refresh_if_needed() -> Dict[str, Any]:
         try:
             token_manager = RedditTokenManager(TOKEN_PATH)
-            access_token = token_manager.get_valid_access_token()
+            access_token = await token_manager.get_valid_access_token_async()
             if access_token:
                 return {"status": "success", "message": "✅ Reddit token is valid or has been refreshed"}
-            return {"status": "error", "message": "No valid token available, please re-authenticate"}
+            raise OperationError("No valid token available, please re-authenticate")
+        except OperationError:
+            raise
         except Exception as e:
-            return {"status": "error", "message": f"Auto refresh failed: {str(e)}"}
+            raise OperationError(f"Auto refresh failed: {str(e)}")
 
     @staticmethod
     def token_status() -> Dict[str, Any]:
@@ -97,26 +122,13 @@ class RedditService:
             token_manager = RedditTokenManager(TOKEN_PATH)
             return {"status": "success", "token_info": token_manager.get_token_status()}
         except Exception as e:
-            return {"status": "error", "message": f"Failed to get token status: {str(e)}"}
+            raise OperationError(f"Failed to get token status: {str(e)}")
 
     @staticmethod
-    def get_current_user_profile(access_token: str = "") -> Dict[str, Any]:
-        try:
-            result = asyncio.run(_make_reddit_api_request("/api/v1/me", access_token or None))
-            if result.get("status") == "error":
-                return result
-            return {"status": "success", "user_profile": result}
-        except Exception as e:
-            return {"status": "error", "message": f"Failed to get user profile: {str(e)}"}
+    async def get_current_user_profile(access_token: str = "") -> Dict[str, Any]:
+        return await reddit_query("/api/v1/me", access_token, "user_profile")
 
     @staticmethod
-    def get_user_subreddits(access_token: str = "", limit: int = 100) -> Dict[str, Any]:
-        try:
-            limit = max(1, min(limit, 100))
-            endpoint = f"/subreddits/mine/subscriber?limit={limit}"
-            result = asyncio.run(_make_reddit_api_request(endpoint, access_token or None))
-            if result.get("status") == "error":
-                return result
-            return {"status": "success", "subreddits": result}
-        except Exception as e:
-            return {"status": "error", "message": f"Failed to get user subreddits: {str(e)}"}
+    async def get_user_subreddits(access_token: str = "", limit: int = 100) -> Dict[str, Any]:
+        limit = max(1, min(limit, 100))
+        return await reddit_query(f"/subreddits/mine/subscriber?limit={limit}", access_token, "subreddits")
