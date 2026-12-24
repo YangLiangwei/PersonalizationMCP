@@ -4,7 +4,6 @@ Provides Steam API integration for personalized gaming data access.
 """
 
 import os
-import httpx
 from typing import Dict
 from mcp.server.fastmcp import FastMCP
 
@@ -49,7 +48,7 @@ def setup_steam_mcp(mcp: FastMCP):
         target_steamid = steamid if steamid else user_steam_id
         
         try:
-            url = f"http://api.steampowered.com/ISteamUser/GetFriendList/v0001/"
+            url = f"https://api.steampowered.com/ISteamUser/GetFriendList/v0001/"
             params = {
                 "key": steam_key,
                 "steamid": target_steamid,
@@ -57,8 +56,7 @@ def setup_steam_mcp(mcp: FastMCP):
                 "format": "json"
             }
             
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params)
             
             data = response.json()
             if "friendslist" in data and "friends" in data["friendslist"]:
@@ -98,15 +96,14 @@ Friend Steam IDs (first 10):
             return "Steam API credentials not configured"
         
         try:
-            url = f"http://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v0001/"
+            url = f"https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v0001/"
             params = {
                 "key": steam_key,
                 "steamid": steam_id,
                 "format": "json"
             }
             
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params)
             
             data = response.json()
             if "response" in data and "games" in data["response"]:
@@ -183,15 +180,14 @@ Steam ID: {steam_id if steam_id else 'Not set'}
         target_steamids = steamids if steamids else user_steam_id
         
         try:
-            url = f"http://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
+            url = f"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
             params = {
                 "key": steam_key,
                 "steamids": target_steamids,
                 "format": "json"
             }
             
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params)
             
             data = response.json()
             if "response" in data and "players" in data["response"] and data["response"]["players"]:
@@ -246,7 +242,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
             return {"error": "Steam API credentials not configured"}
         
         try:
-            url = f"http://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/"
+            url = f"https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/"
             params = {
                 "key": steam_key,
                 "steamid": steam_id,
@@ -254,8 +250,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "format": "json"
             }
             
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params)
             
             data = response.json()
             if "playerstats" in data and "achievements" in data["playerstats"]:
@@ -285,7 +280,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
             return {"error": "Steam API credentials not configured"}
         
         try:
-            url = f"http://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v0002/"
+            url = f"https://api.steampowered.com/ISteamUserStats/GetUserStatsForGame/v0002/"
             params = {
                 "key": steam_key,
                 "steamid": steam_id,
@@ -293,8 +288,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "format": "json"
             }
             
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params)
             
             data = response.json()
             if "playerstats" in data:
@@ -322,7 +316,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
         
         try:
             # First get friends list
-            friends_url = f"http://api.steampowered.com/ISteamUser/GetFriendList/v0001/"
+            friends_url = f"https://api.steampowered.com/ISteamUser/GetFriendList/v0001/"
             friends_params = {
                 "key": steam_key,
                 "steamid": user_steam_id,
@@ -330,8 +324,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "format": "json"
             }
             
-            friends_response = httpx.get(friends_url, params=friends_params)
-            friends_response.raise_for_status()
+            friends_response = SteamService.request(friends_url, friends_params, timeout=8)
             friends_data = friends_response.json()
             
             if "friendslist" not in friends_data or "friends" not in friends_data["friendslist"]:
@@ -341,15 +334,14 @@ Steam ID: {steam_id if steam_id else 'Not set'}
             friend_ids = [friend["steamid"] for friend in friends[:20]]  # Limit to first 20 friends
             
             # Get player summaries for all friends
-            summaries_url = f"http://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
+            summaries_url = f"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
             summaries_params = {
                 "key": steam_key,
                 "steamids": ",".join(friend_ids),
                 "format": "json"
             }
             
-            summaries_response = httpx.get(summaries_url, params=summaries_params)
-            summaries_response.raise_for_status()
+            summaries_response = SteamService.request(summaries_url, summaries_params, timeout=8)
             summaries_data = summaries_response.json()
             
             if "response" not in summaries_data or "players" not in summaries_data["response"]:
@@ -419,7 +411,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
         
         try:
             # Get your games
-            your_games_url = f"http://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
+            your_games_url = f"https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
             your_params = {
                 "key": steam_key,
                 "steamid": user_steam_id,
@@ -427,8 +419,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "include_appinfo": 1
             }
             
-            your_response = httpx.get(your_games_url, params=your_params)
-            your_response.raise_for_status()
+            your_response = SteamService.request(your_games_url, your_params)
             your_data = your_response.json()
             
             # Get friend's games
@@ -439,20 +430,18 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "include_appinfo": 1
             }
             
-            friend_response = httpx.get(your_games_url, params=friend_params)
-            friend_response.raise_for_status()
+            friend_response = SteamService.request(your_games_url, friend_params)
             friend_data = friend_response.json()
             
             # Get friend's name
-            profile_url = f"http://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
+            profile_url = f"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
             profile_params = {
                 "key": steam_key,
                 "steamids": friend_steamid,
                 "format": "json"
             }
             
-            profile_response = httpx.get(profile_url, params=profile_params)
-            profile_response.raise_for_status()
+            profile_response = SteamService.request(profile_url, profile_params)
             profile_data = profile_response.json()
             
             friend_name = "Unknown"
@@ -520,7 +509,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
         
         try:
             # Get your games
-            your_games_url = f"http://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
+            your_games_url = f"https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
             your_params = {
                 "key": steam_key,
                 "steamid": user_steam_id,
@@ -528,8 +517,7 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "include_appinfo": 1
             }
             
-            your_response = httpx.get(your_games_url, params=your_params)
-            your_response.raise_for_status()
+            your_response = SteamService.request(your_games_url, your_params)
             your_data = your_response.json()
             
             # Get friend's games
@@ -540,20 +528,18 @@ Steam ID: {steam_id if steam_id else 'Not set'}
                 "include_appinfo": 1
             }
             
-            friend_response = httpx.get(your_games_url, params=friend_params)
-            friend_response.raise_for_status()
+            friend_response = SteamService.request(your_games_url, friend_params)
             friend_data = friend_response.json()
             
             # Get friend's name
-            profile_url = f"http://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
+            profile_url = f"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
             profile_params = {
                 "key": steam_key,
                 "steamids": friend_steamid,
                 "format": "json"
             }
             
-            profile_response = httpx.get(profile_url, params=profile_params)
-            profile_response.raise_for_status()
+            profile_response = SteamService.request(profile_url, profile_params)
             profile_data = profile_response.json()
             
             friend_name = "Unknown"

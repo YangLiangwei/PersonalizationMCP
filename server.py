@@ -6,6 +6,7 @@ Main server that integrates multiple platforms for personalized AI interactions.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Callable, Iterable
 
@@ -140,6 +141,8 @@ def main() -> None:
     - MCP_EXTRA_ALLOWED_TOOLS: comma-separated extra tool names
     """
     load_config_into_env()
+    # HTTPX logs full URLs at INFO. Some platform APIs authenticate in the query string.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     profile = os.getenv("MCP_TOOL_PROFILE", "full").strip() or "full"
     extra = [x.strip() for x in os.getenv("MCP_EXTRA_ALLOWED_TOOLS", "").split(",") if x.strip()]
     mcp = create_mcp_server(profile=profile, extra_allowed_tools=extra)

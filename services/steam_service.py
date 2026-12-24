@@ -11,6 +11,13 @@ import httpx
 
 class SteamService:
     @staticmethod
+    def request(url: str, params: dict, timeout: float = 6) -> httpx.Response:
+        proxy = os.getenv("STEAM_HTTPS_PROXY") or None
+        response = httpx.get(url, params=params, proxy=proxy, timeout=timeout)
+        response.raise_for_status()
+        return response
+
+    @staticmethod
     def credentials_status() -> str:
         steam_key = os.getenv("STEAM_API_KEY")
         steam_id = os.getenv("STEAM_USER_ID")
@@ -28,7 +35,7 @@ class SteamService:
 
         target_steamid = steamid or user_steam_id
         try:
-            url = "http://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
+            url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
             params = {
                 "key": steam_key,
                 "steamid": target_steamid,
@@ -36,8 +43,7 @@ class SteamService:
                 "include_appinfo": 1,
                 "include_played_free_games": 1,
             }
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params, timeout=10)
             data = response.json()
 
             games = data.get("response", {}).get("games", [])
@@ -80,10 +86,9 @@ Top 10 Most Played Games:
 
         target_steamid = steamid or user_steam_id
         try:
-            url = "http://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
+            url = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/"
             params = {"key": steam_key, "steamids": target_steamid, "format": "json"}
-            response = httpx.get(url, params=params)
-            response.raise_for_status()
+            response = SteamService.request(url, params)
             data = response.json()
             players = data.get("response", {}).get("players", [])
             if not players:
@@ -114,15 +119,23 @@ Profile Visibility: {'Public' if player.get('communityvisibilitystate') == 3 els
             return {"error": "Steam API credentials not configured"}
 
         target_steamid = steamid or user_steam_id
-        url = "http://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v0001/"
+        url = "https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v0001/"
         params = {"key": steam_key, "steamid": target_steamid, "format": "json"}
-        response = httpx.get(url, params=params)
-        response.raise_for_status()
-        data = response.json()
-        if "response" in data and "games" in data["response"]:
+        try:
+            response = SteamService.request(url, params, timeout=10)
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            return {"error": "Steam recent activity request failed"}
+        activity = data.get("response") if isinstance(data, dict) else None
+        if not isinstance(activity, dict):
+            return {"error": "Steam recent activity is unavailable"}
+        games = activity.get("games")
+        if isinstance(games, list):
             return {
                 "steamid": target_steamid,
-                "recent_games": data["response"]["games"],
-                "total_recent_games": data["response"]["total_count"],
+                "recent_games": games,
+                "total_recent_games": activity.get("total_count", len(games)),
             }
+        if activity.get("total_count") != 0:
+            return {"error": "Steam recent activity is unavailable"}
         return {"steamid": target_steamid, "message": "No recent activity found"}

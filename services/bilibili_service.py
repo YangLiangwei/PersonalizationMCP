@@ -292,3 +292,45 @@ class BilibiliService:
             for item in _items(data)
         ]
         return {"total_count": data.get("count", len(rows)), "toview_videos": rows}
+
+    @classmethod
+    def favorite_videos(cls, folder_id: int, page: int) -> dict:
+        folders = _items(cls._run("me", "fav", "--json"))
+        if not any(_number(folder.get("id")) == folder_id for folder in folders):
+            raise BilibiliQueryError("This favorite folder is not in the signed-in account")
+        data = cls._run("me", "fav", str(folder_id), "--page", str(page), "--json")
+        return {"page": page, "videos": [_video(item) for item in _items(data)]}
+
+    @classmethod
+    def recent_interactions(cls, interaction: str) -> dict:
+        endpoint = {"likes": "/x/space/like/video", "coins": "/x/space/coin/video"}[interaction]
+        try:
+            auth = json.loads((cls._config_dir() / "auth.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise BilibiliQueryError("Bilibili login required. Sign in locally with bili me login.") from None
+        uid = _number(auth.get("dedeuserid")) if isinstance(auth, dict) else 0
+        if not uid or not auth.get("sessdata"):
+            raise BilibiliQueryError("Bilibili login required. Sign in locally with bili me login.")
+
+        cookies = {"SESSDATA": auth["sessdata"], "DedeUserID": str(uid)}
+        if auth.get("buvid3"):
+            cookies["buvid3"] = auth["buvid3"]
+        proxy = os.getenv("BILIBILI_CLI_PROXY")
+        try:
+            response = httpx.get(
+                f"https://api.bilibili.com{endpoint}", params={"vmid": uid}, cookies=cookies,
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://space.bilibili.com/"},
+                timeout=10, proxy=proxy, trust_env=not proxy,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+            raise BilibiliQueryError("Bilibili recent interaction query failed") from None
+        if not isinstance(data, dict) or data.get("code") != 0 or data.get("data") is None:
+            raise BilibiliQueryError("Bilibili recent interaction records are unavailable")
+        rows = data["data"]
+        if isinstance(rows, dict):
+            rows = rows.get("list")
+        if not isinstance(rows, list):
+            raise BilibiliQueryError("Unexpected Bilibili recent interaction response")
+        return {"videos": [_video(item) for item in _items(rows)]}

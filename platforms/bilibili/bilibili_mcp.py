@@ -72,3 +72,18 @@ def setup_bilibili_mcp(mcp: FastMCP) -> None:
     def get_bilibili_toview_list() -> dict:
         """Read the signed-in user's Bilibili watch-later list."""
         return _query(BilibiliService.toview)
+
+    @mcp.tool()
+    def get_bilibili_favorite_videos(folder_id: int, page: int = 1) -> dict:
+        """List videos from a favorite folder owned by the signed-in Bilibili account."""
+        return _query(BilibiliService.favorite_videos, folder_id, page, page=page)
+
+    @mcp.tool()
+    def get_bilibili_recent_likes() -> dict:
+        """List videos recently liked by the signed-in Bilibili user."""
+        return _query(BilibiliService.recent_interactions, "likes")
+
+    @mcp.tool()
+    def get_bilibili_recent_coins() -> dict:
+        """List videos recently given coins by the signed-in Bilibili user."""
+        return _query(BilibiliService.recent_interactions, "coins")

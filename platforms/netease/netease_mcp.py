@@ -19,9 +19,10 @@ def _query(action: str, limit: int = 20, offset: int = 0, option: str = "") -> d
     if not 1 <= limit <= 50 or offset < 0:
         return {"error": "Limit must be 1–50 and offset must be a nonnegative integer."}
     env = {key: value for key, value in os.environ.items() if key in _ENV_KEYS}
+    node = os.getenv("NETEASE_NODE_BIN") or "node"
     try:
         result = subprocess.run(
-            ["node", str(_BRIDGE), action, str(limit), str(offset), option],
+            [node, str(_BRIDGE), action, str(limit), str(offset), option],
             env=env, cwd=_BRIDGE.parent, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=24,
         )
     except FileNotFoundError:
